@@ -1,0 +1,2243 @@
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D 평지 자유주행 픽시 게임</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0b1320;
+      color: #f8fafc;
+      font-family: "Inter", "Noto Sans KR", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+
+    #three-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #three-canvas:active {
+      cursor: grabbing;
+    }
+
+    #impact-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, rgba(239, 68, 68, 0.68) 100%);
+      transition: opacity 0.14s ease-out;
+    }
+
+    #hud-root {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .glass {
+      pointer-events: auto;
+      background: rgba(11, 19, 32, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+      color: #f8fafc;
+    }
+
+    #top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #speed-box {
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #speed-val {
+      font-size: 24px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    #state-tag {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+
+    #state-tag.crash {
+      background: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    #top-btns {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .top-btn {
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      border-radius: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .top-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Error banner only shown on actual runtime errors */
+    #error-banner {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+      left: max(12px, env(safe-area-inset-left));
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.72);
+      background: rgba(127, 29, 29, 0.92);
+      pointer-events: none;
+      display: none;
+      visibility: hidden;
+      z-index: 40;
+    }
+
+    #error-banner.visible {
+      display: inline-flex;
+      visibility: visible;
+    }
+
+    #toast {
+      position: fixed;
+      top: 22%;
+      left: 50%;
+      transform: translate(-50%, -10px);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 900;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid rgba(125, 211, 252, 0.65);
+      color: #ffffff;
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.2s ease;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 45;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    #toast.crash {
+      border-color: rgba(248, 113, 113, 0.88);
+      background: rgba(127, 29, 29, 0.95);
+    }
+
+    #bottom-pad {
+      position: fixed;
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(10px, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .pad-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: auto;
+    }
+
+    .skid-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      pointer-events: auto;
+      touch-action: none;
+      min-width: 66px;
+      height: 62px;
+      padding: 0 10px;
+      border-radius: 16px;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(11, 19, 32, 0.86);
+      color: #f8fafc;
+      font-weight: 900;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.06s ease, background 0.1s ease;
+    }
+
+    .touch-btn small {
+      font-size: 9px;
+      font-weight: 700;
+      opacity: 0.82;
+      margin-top: 2px;
+    }
+
+    .touch-btn:active,
+    .touch-btn.active {
+      transform: scale(0.93);
+      background: rgba(56, 189, 248, 0.36);
+      border-color: #7dd3fc;
+    }
+
+    #recover-btn {
+      position: fixed;
+      left: 50%;
+      bottom: calc(max(10px, env(safe-area-inset-bottom)) + 84px);
+      transform: translateX(-50%);
+      padding: 11px 22px;
+      border-radius: 999px;
+      border: 1.5px solid #fca5a5;
+      background: rgba(153, 27, 27, 0.95);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      pointer-events: auto;
+      display: none;
+      visibility: hidden;
+      z-index: 35;
+    }
+
+    #recover-btn.visible {
+      display: inline-flex;
+      visibility: visible;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #portrait-guard {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(9, 15, 26, 0.96);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 14px;
+    }
+
+    #portrait-guard.dismissed {
+      display: none !important;
+      pointer-events: none !important;
+      visibility: hidden !important;
+    }
+
+    @media (orientation: portrait) and (max-width: 900px) {
+      #portrait-guard:not(.dismissed) {
+        display: flex;
+      }
+    }
+
+    .rotate-icon {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      border: 2px solid #7dd3fc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      animation: tiltHint 1.6s ease-in-out infinite;
+    }
+
+    @keyframes tiltHint {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-90deg); }
+    }
+
+    #drop-hint {
+      position: fixed;
+      inset: 18px;
+      z-index: 80;
+      border: 3px dashed #7dd3fc;
+      border-radius: 22px;
+      background: rgba(14, 165, 233, 0.22);
+      display: none;
+      visibility: hidden;
+      pointer-events: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 900;
+    }
+
+    #drop-hint.show {
+      display: flex;
+      visibility: visible;
+    }
+
+    /* Strict closed-modal dismissal: zero pointer blocking */
+    .overlay-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(9, 15, 26, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .overlay-modal.closed {
+      display: none !important;
+      pointer-events: none !important;
+      visibility: hidden !important;
+    }
+
+    .select-panel {
+      width: min(940px, 96vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 22px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .bike-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .bike-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .bike-card {
+      background: rgba(30, 41, 59, 0.82);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+      color: #f8fafc;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .bike-card:hover {
+      background: rgba(30, 41, 59, 0.98);
+    }
+
+    .bike-card.selected {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.22);
+      transform: translateY(-2px);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.26);
+    }
+
+    .bike-thumb {
+      width: 100%;
+      height: 84px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: block;
+      background: #0f172a;
+    }
+
+    #startBikeBtn {
+      padding: 11px 26px;
+      border-radius: 14px;
+      border: none;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.35);
+    }
+
+    #startBikeBtn:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="three-canvas"></canvas>
+  <div id="impact-flash"></div>
+
+  <div id="hud-root">
+    <div id="top-bar">
+      <div id="speed-box" class="glass">
+        <div>
+          <span id="speed-val">0.0</span>
+          <span class="text-[11px] text-slate-300 font-bold">KM/H</span>
+        </div>
+        <span id="state-tag">자유주행</span>
+      </div>
+
+      <div id="top-btns">
+        <button id="btn-open-select" type="button" class="glass top-btn">픽시 변경</button>
+        <button id="btn-sound" type="button" class="glass top-btn">사운드 ON</button>
+        <button id="btn-photo" type="button" class="glass top-btn">사진 넣기</button>
+        <input id="photo-input" type="file" accept="image/*" class="hidden" />
+        <button id="btn-fullscreen" type="button" class="glass top-btn">가로 전체화면</button>
+        <button id="btn-reset" type="button" class="glass top-btn">리셋 (R)</button>
+      </div>
+    </div>
+
+    <div id="error-banner"></div>
+    <div id="toast">준비 완료</div>
+
+    <button id="recover-btn" type="button">일어나기 / 리셋 (R)</button>
+
+    <div id="bottom-pad">
+      <div class="pad-group">
+        <button id="btn-fwd" type="button" class="touch-btn">
+          <span>전진</span>
+          <small>W</small>
+        </button>
+        <button id="btn-back" type="button" class="touch-btn">
+          <span>백페달</span>
+          <small>S</small>
+        </button>
+        <button id="btn-left" type="button" class="touch-btn">
+          <span>← 좌</span>
+          <small>A</small>
+        </button>
+        <button id="btn-right" type="button" class="touch-btn">
+          <span>우 →</span>
+          <small>D</small>
+        </button>
+      </div>
+
+      <div class="pad-group">
+        <button id="btn-wheelie" type="button" class="touch-btn">
+          <span>윌리</span>
+          <small>Q · 5% 낙차</small>
+        </button>
+        <button id="btn-hop" type="button" class="touch-btn">
+          <span>바니홉</span>
+          <small>SPACE · 5% 낙차</small>
+        </button>
+        <div class="skid-stack">
+          <button id="btn-fishtail" type="button" class="touch-btn">
+            <span>피쉬테일</span>
+            <small>F · 5% 펑크</small>
+          </button>
+          <button id="btn-skid" type="button" class="touch-btn">
+            <span>스키딩</span>
+            <small>SHIFT · 5% 펑크</small>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="portrait-guard">
+    <div class="rotate-icon">📱</div>
+    <div class="text-xl font-black">가로 모드로 회전해 주세요</div>
+    <div class="text-xs text-slate-300 max-w-xs leading-relaxed">
+      3D 평지 자유주행 픽시 게임은 가로 화면에 최적화되어 있습니다. 휴대폰을 가로로 눕히거나 전체화면을 시도하세요.
+    </div>
+    <div class="flex gap-2">
+      <button id="btn-portrait-fs" type="button" class="glass top-btn px-4 py-2.5 text-xs">가로 전체화면 시도</button>
+      <button id="btn-portrait-dismiss" type="button" class="glass top-btn px-4 py-2.5 text-xs">그냥 진행</button>
+    </div>
+  </div>
+
+  <div id="drop-hint">여기에 콘스탄틴 어반 사진을 놓으세요</div>
+
+  <div id="bikeModal" class="overlay-modal">
+    <div class="select-panel">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <div class="text-xl font-black tracking-tight">탈 픽시를 선택하세요</div>
+          <div class="text-xs text-slate-400 mt-0.5">선택 후 바로 3D 평지 자유주행을 시작합니다 · 상단 [픽시 변경]으로 언제든 교체 가능</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="customPhotoBtn" type="button" class="glass top-btn">사진 넣기 (커스텀)</button>
+          <button id="closeModalBtn" type="button" class="glass top-btn">닫기</button>
+        </div>
+      </div>
+
+      <div class="bike-grid">
+        <button type="button" class="bike-card selected" data-bike-preset="urbane_black">
+          <canvas id="thumb-urbane_black" class="bike-thumb" width="320" height="96"></canvas>
+          <div class="text-sm font-black">콘스탄틴 어반 (올블랙)</div>
+          <div class="text-[11px] text-slate-300 leading-snug">블랙 에어로 프레임 · 화이트 CONSTANTINE 데칼 · 레드 포인트 안장 · 딥 카본 휠</div>
+        </button>
+
+        <button type="button" class="bike-card" data-bike-preset="element_camo">
+          <canvas id="thumb-element_camo" class="bike-thumb" width="320" height="96"></canvas>
+          <div class="text-sm font-black">엘리먼트 / 다크 카모</div>
+          <div class="text-[11px] text-slate-300 leading-snug">다크 차콜·올리브 프레임 · 패턴 드롭바 테이프 · 화이트/옐로우 프론트 림</div>
+        </button>
+
+        <button type="button" class="bike-card" data-bike-preset="urbane_white_camo">
+          <canvas id="thumb-urbane_white_camo" class="bike-thumb" width="320" height="96"></canvas>
+          <div class="text-sm font-black">콘스탄틴 어반 (화이트·그레이 카모)</div>
+          <div class="text-[11px] text-slate-300 leading-snug">화이트 포크 &amp; 그레이 사선 카모 · 블랙 리어 삼각 · 화이트 안장 · 탄월 프론트 타이어</div>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="text-[11px] text-slate-400">
+          조작: 전진(W) · 백페달(S) · 조향(A/D) · 윌리(Q) · 바니홉(Space) · 스키딩(Shift) · 피쉬테일(F) · 리셋(R)
+        </div>
+        <button id="startBikeBtn" type="button">이 픽시로 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =====================================================================
+      // 1. Shared Constants, State, Guards & Scene Hooks
+      // =====================================================================
+      const canvas = document.getElementById('three-canvas');
+      const errorBanner = document.getElementById('error-banner');
+      const speedValEl = document.getElementById('speed-val');
+      const stateTagEl = document.getElementById('state-tag');
+      const toastEl = document.getElementById('toast');
+      const recoverBtn = document.getElementById('recover-btn');
+      const photoInput = document.getElementById('photo-input');
+      const dropHint = document.getElementById('drop-hint');
+      const impactFlashEl = document.getElementById('impact-flash');
+      const soundBtn = document.getElementById('btn-sound');
+      const bikeModal = document.getElementById('bikeModal');
+      const portraitGuard = document.getElementById('portrait-guard');
+      const bikeCards = Array.prototype.slice.call(document.querySelectorAll('[data-bike-preset]'));
+
+      const GEAR_RATIO = 49 / 15;
+      const WHEEL_RADIUS_M = 0.345;
+      const HUB_RADIUS = 0.036;
+      const AXLE_RADIUS = 0.012;
+      const RIM_DEPTH_DEFAULT = 0.068;
+
+      const input = {
+        fwd: false,
+        back: false,
+        left: false,
+        right: false,
+        wheelie: false,
+        skid: false,
+        fishtail: false
+      };
+
+      const state = {
+        presetId: 'urbane_black',
+        x: 0,
+        z: 0,
+        heading: 0,
+        speed: 0,
+        hopY: 0,
+        hopVy: 0,
+        wheeliePitch: 0,
+        skidAmount: 0,
+        fishtailAmount: 0,
+        fishtailPhase: 0,
+        wheelAngle: 0,
+        crankAngle: 0,
+        combo: 0,
+        shake: 0,
+        hitStop: 0,
+        orbitYaw: 0,
+        orbitPitch: 0.34,
+        trickLabel: '자유주행',
+        crashed: false,
+        crashTimer: 0,
+        crashElapsed: 0,
+        crashDir: 1,
+        crashRoll: 0,
+        punctured: false,
+        puncturePhase: 0,
+        wheelieRolled: false,
+        skidRolled: false,
+        fishtailRolled: false
+      };
+
+      const sceneHooks = {
+        applyPreset: null,
+        applyPhotoFile: null,
+        resetCamera: null
+      };
+
+      function clampFinite(n, fallback, min, max) {
+        if (!Number.isFinite(n)) return fallback;
+        if (typeof min === 'number' && n < min) return min;
+        if (typeof max === 'number' && n > max) return max;
+        return n;
+      }
+
+      function showErrorBanner(text) {
+        if (!errorBanner) return;
+        errorBanner.textContent = '오류: ' + String(text || '알 수 없는 오류').slice(0, 72);
+        errorBanner.classList.add('visible');
+      }
+
+      function clearErrorBanner() {
+        if (!errorBanner) return;
+        errorBanner.textContent = '';
+        errorBanner.classList.remove('visible');
+      }
+
+      let toastTimer = null;
+      function showToast(text, isCrash) {
+        if (!toastEl) return;
+        toastEl.textContent = text;
+        toastEl.classList.toggle('crash', Boolean(isCrash));
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toastEl.classList.remove('show');
+        }, 1400);
+      }
+
+      window.addEventListener('error', function (e) {
+        const msg = (e && e.message) || '스크립트 오류';
+        showErrorBanner(msg);
+      });
+
+      window.addEventListener('unhandledrejection', function (e) {
+        const msg = (e && e.reason && e.reason.message) || String((e && e.reason) || '비동기 오류');
+        showErrorBanner(msg);
+      });
+
+      // =====================================================================
+      // 2. Web Audio Synth SFX Engine
+      // =====================================================================
+      const audioEngine = (function () {
+        let ctx = null;
+        let enabled = true;
+        let skidGain = null;
+        let lastHubTick = 0;
+
+        function ensureCtx() {
+          if (!enabled) return null;
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!ctx) ctx = new AudioCtx();
+            if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+            return ctx;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function playHubTick(speedAbs) {
+          const c = ensureCtx();
+          if (!c || speedAbs < 0.8) return;
+          const now = c.currentTime;
+          const interval = Math.max(0.035, 0.24 - speedAbs * 0.012);
+          if (now - lastHubTick < interval) return;
+          lastHubTick = now;
+          try {
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520 + speedAbs * 42, now);
+            gain.gain.setValueAtTime(0.022, now);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.022);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + 0.025);
+          } catch (_) {}
+        }
+
+        function playHop() {
+          const c = ensureCtx();
+          if (!c) return;
+          try {
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(145, now);
+            osc.frequency.exponentialRampToValueAtTime(58, now + 0.16);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+          } catch (_) {}
+        }
+
+        function playCrash() {
+          const c = ensureCtx();
+          if (!c) return;
+          const thuds = [
+            { t: 0.0, vol: 0.36, freq: 520, dur: 0.24 },
+            { t: 0.24, vol: 0.26, freq: 680, dur: 0.16 },
+            { t: 0.44, vol: 0.18, freq: 820, dur: 0.12 }
+          ];
+          thuds.forEach(function (th) {
+            try {
+              const start = c.currentTime + th.t;
+              const bufferSize = Math.floor(c.sampleRate * th.dur);
+              const buf = c.createBuffer(1, bufferSize, c.sampleRate);
+              const data = buf.getChannelData(0);
+              for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+              }
+              const src = c.createBufferSource();
+              src.buffer = buf;
+              const filter = c.createBiquadFilter();
+              filter.type = 'lowpass';
+              filter.frequency.setValueAtTime(th.freq, start);
+              const gain = c.createGain();
+              gain.gain.setValueAtTime(th.vol, start);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + th.dur);
+              src.connect(filter);
+              filter.connect(gain);
+              gain.connect(c.destination);
+              src.start(start);
+            } catch (_) {}
+          });
+        }
+
+        function playBlowout() {
+          const c = ensureCtx();
+          if (!c) return;
+          try {
+            const now = c.currentTime;
+            const popOsc = c.createOscillator();
+            const popGain = c.createGain();
+            popOsc.type = 'triangle';
+            popOsc.frequency.setValueAtTime(320, now);
+            popOsc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+            popGain.gain.setValueAtTime(0.45, now);
+            popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            popOsc.connect(popGain);
+            popGain.connect(c.destination);
+            popOsc.start(now);
+            popOsc.stop(now + 0.15);
+
+            const bufferSize = Math.floor(c.sampleRate * 0.85);
+            const buf = c.createBuffer(1, bufferSize, c.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.36));
+            }
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const hp = c.createBiquadFilter();
+            hp.type = 'bandpass';
+            hp.frequency.setValueAtTime(3200, now);
+            hp.frequency.exponentialRampToValueAtTime(1100, now + 0.85);
+            hp.Q.value = 1.2;
+            const gain = c.createGain();
+            gain.gain.setValueAtTime(0.28, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+            src.connect(hp);
+            hp.connect(gain);
+            gain.connect(c.destination);
+            src.start(now);
+          } catch (_) {}
+        }
+
+        function setSkidActive(active, intensity) {
+          if (!enabled) {
+            if (skidGain && ctx) skidGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+            return;
+          }
+          const c = active ? ensureCtx() : ctx;
+          if (!c) return;
+          try {
+            if (!skidGain) {
+              const bufferSize = c.sampleRate * 1.5;
+              const buf = c.createBuffer(1, bufferSize, c.sampleRate);
+              const data = buf.getChannelData(0);
+              for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+              const src = c.createBufferSource();
+              src.buffer = buf;
+              src.loop = true;
+              const filter = c.createBiquadFilter();
+              filter.type = 'bandpass';
+              filter.frequency.value = 1850;
+              filter.Q.value = 1.4;
+              skidGain = c.createGain();
+              skidGain.gain.value = 0;
+              src.connect(filter);
+              filter.connect(skidGain);
+              skidGain.connect(c.destination);
+              src.start();
+            }
+            const target = active ? Math.min(0.14, 0.04 + intensity * 0.1) : 0;
+            skidGain.gain.setTargetAtTime(target, c.currentTime, 0.04);
+          } catch (_) {}
+        }
+
+        function toggle() {
+          enabled = !enabled;
+          if (!enabled && skidGain && ctx) {
+            skidGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+          }
+          return enabled;
+        }
+
+        return { playHubTick, playHop, playCrash, playBlowout, setSkidActive, toggle };
+      })();
+
+      // =====================================================================
+      // 3. Trick / Knockdown / Puncture / Reset Actions
+      // =====================================================================
+      function triggerCrash() {
+        if (state.crashed) return;
+        state.crashed = true;
+        state.crashTimer = 3.2;
+        state.crashElapsed = 0;
+        state.crashDir = Math.random() < 0.5 ? -1 : 1;
+        state.crashRoll = 0;
+        state.combo = 0;
+        state.shake = 1.25;
+        state.hitStop = 0.07;
+        state.trickLabel = '쿠당탕탕!';
+        audioEngine.setSkidActive(false, 0);
+        audioEngine.playCrash();
+        if (impactFlashEl) {
+          impactFlashEl.style.opacity = '0.9';
+          setTimeout(function () { impactFlashEl.style.opacity = '0'; }, 160);
+        }
+        if (recoverBtn) {
+          recoverBtn.textContent = '일어나기 / 리셋 (R)';
+          recoverBtn.classList.add('visible');
+        }
+        showToast('💥 쿠당탕탕!! 옆으로 넘어졌다! (5%)', true);
+      }
+
+      function triggerPuncture() {
+        if (state.punctured || state.crashed) return;
+        state.punctured = true;
+        state.puncturePhase = 0;
+        input.skid = false;
+        input.fishtail = false;
+        state.skidAmount = 0;
+        state.fishtailAmount = 0;
+        state.combo = 0;
+        state.shake = 0.9;
+        state.trickLabel = '타이어 펑크!';
+        audioEngine.setSkidActive(false, 0);
+        audioEngine.playBlowout();
+        if (impactFlashEl) {
+          impactFlashEl.style.opacity = '0.55';
+          setTimeout(function () { impactFlashEl.style.opacity = '0'; }, 120);
+        }
+        if (recoverBtn) {
+          recoverBtn.textContent = '타이어 교체 / 리셋 (R)';
+          recoverBtn.classList.add('visible');
+        }
+        showToast('💥 펑!! 리어 타이어 펑크! (5%)', true);
+      }
+
+      function recoverFromCrash() {
+        state.crashed = false;
+        state.crashTimer = 0;
+        state.crashElapsed = 0;
+        state.crashRoll = 0;
+        state.punctured = false;
+        state.puncturePhase = 0;
+        state.hopY = 0;
+        state.hopVy = 0;
+        state.wheeliePitch = 0;
+        state.skidAmount = 0;
+        state.fishtailAmount = 0;
+        state.fishtailPhase = 0;
+        state.speed = 0;
+        state.shake = 0;
+        state.hitStop = 0;
+        state.wheelieRolled = false;
+        state.skidRolled = false;
+        state.fishtailRolled = false;
+        state.trickLabel = '자유주행';
+        if (recoverBtn) recoverBtn.classList.remove('visible');
+      }
+
+      function resetAll() {
+        recoverFromCrash();
+        state.x = 0;
+        state.z = 0;
+        state.heading = 0;
+        state.orbitYaw = 0;
+        state.orbitPitch = 0.34;
+        state.combo = 0;
+        state.wheelAngle = 0;
+        state.crankAngle = 0;
+        if (typeof sceneHooks.resetCamera === 'function') sceneHooks.resetCamera();
+        showToast('평지 중앙 리셋 완료', false);
+      }
+
+      function rollTrickCrash() {
+        if (state.crashed) return false;
+        if (Math.random() < 0.05) {
+          triggerCrash();
+          return true;
+        }
+        return false;
+      }
+
+      function rollPuncture() {
+        if (state.crashed || state.punctured) return false;
+        if (Math.random() < 0.05) {
+          triggerPuncture();
+          return true;
+        }
+        return false;
+      }
+
+      function tryBunnyHop() {
+        if (state.crashed) return;
+        if (state.hopY <= 0.04) {
+          if (rollTrickCrash()) return;
+          state.hopVy = 7.8;
+          state.combo += 1;
+          state.shake = Math.max(state.shake, 0.25);
+          state.trickLabel = '바니홉 x' + state.combo;
+          audioEngine.playHop();
+          showToast('바니홉! x' + state.combo, false);
+        }
+      }
+
+      // =====================================================================
+      // 4. Immediate 2D Canvas Thumbnails for Bike Cards
+      // =====================================================================
+      function drawBikeThumbnails() {
+        const presets = [
+          { id: 'urbane_black', bg: '#111622', frame: '#171b22', fork: '#171b22', text: 'CONSTANTINE', textColor: '#f8fafc', saddle: '#ef4444', tire: '#0f172a', rim: '#334155' },
+          { id: 'element_camo', bg: '#151b19', frame: '#2a332d', fork: '#3a453c', text: 'ELEMENT', textColor: '#e2e8f0', saddle: '#facc15', tire: '#111827', rim: '#64748b' },
+          { id: 'urbane_white_camo', bg: '#1e293b', frame: '#cbd5e1', fork: '#f8fafc', text: 'CONSTANTINE', textColor: '#0f172a', saddle: '#f8fafc', tire: '#b59461', rim: '#1e293b' }
+        ];
+        presets.forEach(function (p) {
+          const c = document.getElementById('thumb-' + p.id);
+          if (!c) return;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cssW = c.clientWidth || 280;
+          const cssH = c.clientHeight || 84;
+          c.width = Math.round(cssW * dpr);
+          c.height = Math.round(cssH * dpr);
+          const g = c.getContext('2d');
+          if (!g) return;
+          g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const w = cssW;
+          const h = cssH;
+          const yWheel = h * 0.72;
+          const rWheel = Math.min(h * 0.24, w * 0.085);
+          const xRear = w * 0.24;
+          const xFront = w * 0.76;
+          const xBB = w * 0.47;
+          const yBB = h * 0.75;
+          const xSeat = w * 0.40;
+          const ySeat = h * 0.34;
+          const xHead = w * 0.67;
+          const yHead = h * 0.35;
+
+          g.fillStyle = p.bg;
+          g.fillRect(0, 0, w, h);
+
+          g.strokeStyle = 'rgba(255,255,255,0.14)';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(0, yWheel + rWheel + 2);
+          g.lineTo(w, yWheel + rWheel + 2);
+          g.stroke();
+
+          [xRear, xFront].forEach(function (xw, idx) {
+            g.strokeStyle = idx === 1 && p.id === 'urbane_white_camo' ? p.tire : '#0f172a';
+            g.lineWidth = 5;
+            g.beginPath();
+            g.arc(xw, yWheel, rWheel, 0, Math.PI * 2);
+            g.stroke();
+
+            g.strokeStyle = p.rim;
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.arc(xw, yWheel, rWheel * 0.78, 0, Math.PI * 2);
+            g.stroke();
+
+            g.strokeStyle = 'rgba(203,213,225,0.48)';
+            g.lineWidth = 1;
+            for (let s = 0; s < 8; s++) {
+              const a = (s / 8) * Math.PI * 2;
+              g.beginPath();
+              g.moveTo(xw, yWheel);
+              g.lineTo(xw + Math.cos(a) * rWheel * 0.76, yWheel + Math.sin(a) * rWheel * 0.76);
+              g.stroke();
+            }
+          });
+
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          g.strokeStyle = p.frame;
+          g.lineWidth = 5.5;
+          g.beginPath();
+          g.moveTo(xRear, yWheel);
+          g.lineTo(xBB, yBB);
+          g.lineTo(xHead, yHead + 8);
+          g.lineTo(xSeat, ySeat);
+          g.closePath();
+          g.stroke();
+
+          g.strokeStyle = p.fork;
+          g.lineWidth = 4.5;
+          g.beginPath();
+          g.moveTo(xFront, yWheel);
+          g.lineTo(xHead, yHead + 8);
+          g.stroke();
+
+          g.strokeStyle = p.saddle;
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(xSeat - 16, ySeat - 11);
+          g.lineTo(xSeat + 18, ySeat - 11);
+          g.stroke();
+
+          g.strokeStyle = '#cbd5e1';
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.moveTo(xHead, yHead);
+          g.lineTo(xHead + 18, yHead - 4);
+          g.quadraticCurveTo(xHead + 32, yHead + 6, xHead + 20, yHead + 18);
+          g.stroke();
+
+          g.fillStyle = p.textColor;
+          g.font = '900 italic 11px sans-serif';
+          g.fillText(p.text, xBB + 4, (yBB + yHead) * 0.52);
+        });
+      }
+      drawBikeThumbnails();
+      window.addEventListener('resize', drawBikeThumbnails);
+
+      // =====================================================================
+      // 5. Top-Level UI Event Wiring (Completely Independent of Three.js)
+      // =====================================================================
+      function setModalOpen(open) {
+        if (!bikeModal) return;
+        bikeModal.classList.toggle('closed', !open);
+        if (open) drawBikeThumbnails();
+      }
+
+      function selectPresetCard(presetId) {
+        state.presetId = presetId;
+        bikeCards.forEach(function (card) {
+          card.classList.toggle('selected', card.getAttribute('data-bike-preset') === presetId);
+        });
+      }
+
+      bikeCards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          const presetId = card.getAttribute('data-bike-preset') || 'urbane_black';
+          selectPresetCard(presetId);
+        });
+      });
+
+      const btnOpenSelect = document.getElementById('btn-open-select');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const startBikeBtn = document.getElementById('startBikeBtn');
+      const customPhotoBtn = document.getElementById('customPhotoBtn');
+      const btnPhoto = document.getElementById('btn-photo');
+      const btnFullscreen = document.getElementById('btn-fullscreen');
+      const btnPortraitFs = document.getElementById('btn-portrait-fs');
+      const btnPortraitDismiss = document.getElementById('btn-portrait-dismiss');
+      const btnReset = document.getElementById('btn-reset');
+
+      if (btnOpenSelect) {
+        btnOpenSelect.addEventListener('click', function () {
+          setModalOpen(true);
+        });
+      }
+      if (closeModalBtn) {
+        closeModalBtn.addEventListener('click', function () {
+          setModalOpen(false);
+        });
+      }
+      if (startBikeBtn) {
+        startBikeBtn.addEventListener('click', function () {
+          setModalOpen(false);
+          if (typeof sceneHooks.applyPreset === 'function') {
+            sceneHooks.applyPreset(state.presetId);
+          } else {
+            showToast('선택 완료! 3D 준비 후 적용됩니다.', false);
+          }
+        });
+      }
+      if (customPhotoBtn && photoInput) {
+        customPhotoBtn.addEventListener('click', function () {
+          photoInput.click();
+        });
+      }
+      if (btnPhoto && photoInput) {
+        btnPhoto.addEventListener('click', function () {
+          photoInput.click();
+        });
+      }
+      if (photoInput) {
+        photoInput.addEventListener('change', function (e) {
+          const f = e.target && e.target.files && e.target.files[0];
+          if (f) {
+            if (typeof sceneHooks.applyPhotoFile === 'function') {
+              sceneHooks.applyPhotoFile(f);
+            } else {
+              showToast('사진 선택됨 (3D 로딩 후 적용)', false);
+            }
+            setModalOpen(false);
+          }
+          photoInput.value = '';
+        });
+      }
+
+      if (soundBtn) {
+        soundBtn.addEventListener('click', function () {
+          const on = audioEngine.toggle();
+          soundBtn.textContent = on ? '사운드 ON' : '사운드 OFF';
+        });
+      }
+
+      async function requestLandscapeFullscreen() {
+        try {
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+          }
+          if (screen.orientation && typeof screen.orientation.lock === 'function') {
+            await screen.orientation.lock('landscape').catch(function () {});
+          }
+        } catch (_) {}
+      }
+      if (btnFullscreen) btnFullscreen.addEventListener('click', requestLandscapeFullscreen);
+      if (btnPortraitFs) {
+        btnPortraitFs.addEventListener('click', function () {
+          requestLandscapeFullscreen();
+          if (portraitGuard) portraitGuard.classList.add('dismissed');
+        });
+      }
+      if (btnPortraitDismiss) {
+        btnPortraitDismiss.addEventListener('click', function () {
+          if (portraitGuard) portraitGuard.classList.add('dismissed');
+        });
+      }
+
+      if (btnReset) btnReset.addEventListener('click', resetAll);
+      if (recoverBtn) recoverBtn.addEventListener('click', recoverFromCrash);
+
+      function bindHoldButton(id, onChange) {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        const down = function (e) {
+          e.preventDefault();
+          btn.classList.add('active');
+          onChange(true);
+        };
+        const up = function (e) {
+          if (e) e.preventDefault();
+          btn.classList.remove('active');
+          onChange(false);
+        };
+        btn.addEventListener('pointerdown', down);
+        btn.addEventListener('pointerup', up);
+        btn.addEventListener('pointercancel', up);
+        btn.addEventListener('pointerleave', up);
+      }
+
+      bindHoldButton('btn-fwd', function (v) { input.fwd = v; });
+      bindHoldButton('btn-back', function (v) { input.back = v; });
+      bindHoldButton('btn-left', function (v) { input.left = v; });
+      bindHoldButton('btn-right', function (v) { input.right = v; });
+
+      bindHoldButton('btn-wheelie', function (v) {
+        input.wheelie = v;
+        if (v && !state.wheelieRolled) {
+          state.wheelieRolled = true;
+          if (!rollTrickCrash()) {
+            state.combo += 1;
+            showToast('윌리! x' + state.combo, false);
+          }
+        }
+        if (!v) state.wheelieRolled = false;
+      });
+
+      bindHoldButton('btn-skid', function (v) {
+        input.skid = v;
+        if (v && !state.skidRolled) {
+          state.skidRolled = true;
+          if (!state.punctured && !rollPuncture()) {
+            state.combo += 1;
+            showToast('스키딩! x' + state.combo, false);
+          }
+        }
+        if (!v) state.skidRolled = false;
+      });
+
+      bindHoldButton('btn-fishtail', function (v) {
+        input.fishtail = v;
+        if (v && !state.fishtailRolled) {
+          state.fishtailRolled = true;
+          if (!state.punctured && !rollPuncture()) {
+            state.combo += 1;
+            showToast('피쉬테일! x' + state.combo, false);
+          }
+        }
+        if (!v) state.fishtailRolled = false;
+      });
+
+      const btnHop = document.getElementById('btn-hop');
+      if (btnHop) {
+        btnHop.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          tryBunnyHop();
+        });
+      }
+
+      window.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        if (dropHint) dropHint.classList.add('show');
+      });
+      window.addEventListener('dragleave', function () {
+        if (dropHint) dropHint.classList.remove('show');
+      });
+      window.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (dropHint) dropHint.classList.remove('show');
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f && f.type && f.type.indexOf('image/') === 0) {
+          if (typeof sceneHooks.applyPhotoFile === 'function') {
+            sceneHooks.applyPhotoFile(f);
+            setModalOpen(false);
+          }
+        }
+      });
+
+      window.addEventListener('keydown', function (e) {
+        const k = (e.key || '').toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) {
+          e.preventDefault();
+        }
+        if (k === 'w' || k === 'arrowup') input.fwd = true;
+        if (k === 's' || k === 'arrowdown') input.back = true;
+        if (k === 'a' || k === 'arrowleft') input.left = true;
+        if (k === 'd' || k === 'arrowright') input.right = true;
+        if (k === 'q' && !e.repeat) {
+          input.wheelie = true;
+          if (!state.wheelieRolled) {
+            state.wheelieRolled = true;
+            if (!rollTrickCrash()) {
+              state.combo += 1;
+              showToast('윌리! x' + state.combo, false);
+            }
+          }
+        }
+        if (e.shiftKey && !e.repeat) {
+          input.skid = true;
+          if (!state.skidRolled) {
+            state.skidRolled = true;
+            if (!state.punctured && !rollPuncture()) {
+              state.combo += 1;
+              showToast('스키딩! x' + state.combo, false);
+            }
+          }
+        }
+        if (k === 'f' && !e.repeat) {
+          input.fishtail = true;
+          if (!state.fishtailRolled) {
+            state.fishtailRolled = true;
+            if (!state.punctured && !rollPuncture()) {
+              state.combo += 1;
+              showToast('피쉬테일! x' + state.combo, false);
+            }
+          }
+        }
+        if (e.code === 'Space' && !e.repeat) tryBunnyHop();
+        if (k === 'r' && !e.repeat) resetAll();
+      });
+
+      window.addEventListener('keyup', function (e) {
+        const k = (e.key || '').toLowerCase();
+        if (k === 'w' || k === 'arrowup') input.fwd = false;
+        if (k === 's' || k === 'arrowdown') input.back = false;
+        if (k === 'a' || k === 'arrowleft') input.left = false;
+        if (k === 'd' || k === 'arrowright') input.right = false;
+        if (k === 'q') {
+          input.wheelie = false;
+          state.wheelieRolled = false;
+        }
+        if (!e.shiftKey) {
+          input.skid = false;
+          state.skidRolled = false;
+        }
+        if (k === 'f') {
+          input.fishtail = false;
+          state.fishtailRolled = false;
+        }
+      });
+
+      // =====================================================================
+      // 6. Three.js CDN Loader & 3D World / Bike / Rider Rig
+      // =====================================================================
+      const THREE_CDNS = [
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+        'https://unpkg.com/three@0.128.0/build/three.min.js'
+      ];
+
+      function loadScript(url) {
+        return new Promise(function (resolve, reject) {
+          const s = document.createElement('script');
+          s.src = url;
+          s.async = true;
+          s.onload = function () { resolve(); };
+          s.onerror = function () { reject(new Error('CDN 실패: ' + url)); };
+          document.head.appendChild(s);
+        });
+      }
+
+      async function ensureThree() {
+        if (window.THREE) return window.THREE;
+        for (let i = 0; i < THREE_CDNS.length; i++) {
+          try {
+            await loadScript(THREE_CDNS[i]);
+            if (window.THREE) return window.THREE;
+          } catch (_) {}
+        }
+        throw new Error('Three.js 로드 실패');
+      }
+
+      ensureThree()
+        .then(function (THREE) {
+          let renderer = null;
+          let scene = null;
+          let camera = null;
+          let bikeTex = null;
+          let bikePlane = null;
+          let bike3DGroup = null;
+          let riderGroup = null;
+          let riderTorsoGroup = null;
+          let riderRightLeg = null;
+          let riderLeftLeg = null;
+          let riderRightCalf = null;
+          let riderLeftCalf = null;
+          let frontSteerGroup = null;
+          let frontWheelSpinGroup = null;
+          let rearWheelSpinGroup = null;
+          let rearTireDeformGroup = null;
+          let crankGroup = null;
+          let bikeRiderRig = null;
+          let shadowMesh = null;
+          let contextLost = false;
+
+          // Explicit constants & collections at top of builder scope
+          const radius = WHEEL_RADIUS_M;
+          const hubMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 });
+          const spokeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.28 });
+          const saddleMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.45, metalness: 0.15 });
+          const tapeMat = new THREE.MeshStandardMaterial({ color: 0x1c1f26, roughness: 0.76, metalness: 0.12 });
+          const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.2 });
+          const rimMat = new THREE.MeshStandardMaterial({ color: 0x181c22, metalness: 0.35, roughness: 0.38 });
+          const tireMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.88, metalness: 0.05 });
+          const frameMat = new THREE.MeshStandardMaterial({ color: 0x15181e, metalness: 0.65, roughness: 0.28 });
+
+          const cloudGroups = [];
+          const particles = [];
+          const skidRibbons = [];
+
+          function addTubeBetween(parent, a, b, rStart, rEnd, mat) {
+            const pA = new THREE.Vector3(a[0], a[1], a[2]);
+            const pB = new THREE.Vector3(b[0], b[1], b[2]);
+            const dir = new THREE.Vector3().subVectors(pB, pA);
+            const len = dir.length();
+            if (len < 1e-4) return null;
+            const geo = new THREE.CylinderGeometry(rEnd, rStart, len, 10);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(pA).add(pB).multiplyScalar(0.5);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            parent.add(mesh);
+            return mesh;
+          }
+
+          function buildWheelGroup(rimDepth, customTireMat, customRimMat, includeTireDeformGroup) {
+            const spinGroup = new THREE.Group();
+            const tireGroup = new THREE.Group();
+
+            const tire = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.024, 12, 32), customTireMat || tireMat);
+            tireGroup.add(tire);
+            spinGroup.add(tireGroup);
+
+            const rim = new THREE.Mesh(
+              new THREE.CylinderGeometry(radius - 0.015, radius - 0.015, rimDepth || RIM_DEPTH_DEFAULT, 28, 1, true),
+              customRimMat || rimMat
+            );
+            rim.rotation.x = Math.PI / 2;
+            spinGroup.add(rim);
+
+            const hub = new THREE.Mesh(new THREE.CylinderGeometry(HUB_RADIUS, HUB_RADIUS, 0.115, 14), hubMat);
+            hub.rotation.x = Math.PI / 2;
+            spinGroup.add(hub);
+
+            const axle = new THREE.Mesh(new THREE.CylinderGeometry(AXLE_RADIUS, AXLE_RADIUS, 0.145, 10), spokeMat);
+            axle.rotation.x = Math.PI / 2;
+            spinGroup.add(axle);
+
+            for (let s = 0; s < 12; s++) {
+              const ang = (s / 12) * Math.PI * 2;
+              const endPt = [Math.cos(ang) * (radius - 0.02), Math.sin(ang) * (radius - 0.02), 0];
+              addTubeBetween(spinGroup, [0, 0, 0], endPt, 0.0032, 0.0032, spokeMat);
+            }
+
+            return {
+              spinGroup: spinGroup,
+              tireGroup: includeTireDeformGroup ? tireGroup : null
+            };
+          }
+
+          function createDecalTexture(text, colorHex) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 128;
+            const g = c.getContext('2d');
+            g.clearRect(0, 0, c.width, c.height);
+            g.fillStyle = colorHex || '#f8fafc';
+            g.font = '900 italic 68px sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText(text, 256, 64);
+            const t = new THREE.CanvasTexture(c);
+            t.encoding = THREE.sRGBEncoding;
+            return t;
+          }
+
+          function createPatternedTapeTexture() {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const g = c.getContext('2d');
+            g.fillStyle = '#18181b';
+            g.fillRect(0, 0, 128, 128);
+            g.fillStyle = '#f8fafc';
+            for (let y = 0; y < 128; y += 24) {
+              for (let x = 0; x < 128; x += 24) {
+                if (((x + y) / 24) % 2 === 0) g.fillRect(x + 2, y + 2, 10, 10);
+              }
+            }
+            const t = new THREE.CanvasTexture(c);
+            t.wrapS = THREE.RepeatWrapping;
+            t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(2, 2);
+            t.encoding = THREE.sRGBEncoding;
+            return t;
+          }
+
+          function createWhiteCamoTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 64;
+            const g = c.getContext('2d');
+            const grad = g.createLinearGradient(0, 0, 256, 0);
+            grad.addColorStop(0.0, '#f8fafc');
+            grad.addColorStop(0.38, '#e2e8f0');
+            grad.addColorStop(0.65, '#64748b');
+            grad.addColorStop(1.0, '#181c22');
+            g.fillStyle = grad;
+            g.fillRect(0, 0, 256, 64);
+            g.fillStyle = 'rgba(71, 85, 105, 0.52)';
+            for (let i = -40; i < 240; i += 32) {
+              g.beginPath();
+              g.moveTo(i, 0);
+              g.lineTo(i + 16, 0);
+              g.lineTo(i - 6, 64);
+              g.lineTo(i - 22, 64);
+              g.closePath();
+              g.fill();
+            }
+            const t = new THREE.CanvasTexture(c);
+            t.encoding = THREE.sRGBEncoding;
+            return t;
+          }
+
+          function createSkyDome() {
+            const c = document.createElement('canvas');
+            c.width = 64;
+            c.height = 512;
+            const g = c.getContext('2d');
+            const grad = g.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0.0, '#1e5ba8');
+            grad.addColorStop(0.42, '#4a98e0');
+            grad.addColorStop(0.72, '#9bc8ec');
+            grad.addColorStop(1.0, '#dceaf5');
+            g.fillStyle = grad;
+            g.fillRect(0, 0, 64, 512);
+            const tex = new THREE.CanvasTexture(c);
+            tex.encoding = THREE.sRGBEncoding;
+            return new THREE.Mesh(
+              new THREE.SphereGeometry(260, 24, 24),
+              new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
+            );
+          }
+
+          function buildDetailedFixie(presetId) {
+            const root = new THREE.Group();
+            const isElement = presetId === 'element_camo';
+            const isWhiteCamo = presetId === 'urbane_white_camo';
+
+            const frontFrameMat = isWhiteCamo
+              ? new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.25, roughness: 0.34 })
+              : (isElement ? new THREE.MeshStandardMaterial({ color: 0x262c28, metalness: 0.65, roughness: 0.28 }) : frameMat);
+            const topTubeMat = isWhiteCamo
+              ? new THREE.MeshStandardMaterial({ map: createWhiteCamoTexture(), metalness: 0.3, roughness: 0.36 })
+              : frontFrameMat;
+            const rearFrameMat = isElement
+              ? new THREE.MeshStandardMaterial({ color: 0x212624, metalness: 0.6, roughness: 0.3 })
+              : frameMat;
+            const forkMat = isWhiteCamo
+              ? new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.2, roughness: 0.32 })
+              : new THREE.MeshStandardMaterial({ color: isElement ? 0x2f3631 : 0x181c22, metalness: 0.35, roughness: 0.38 });
+
+            const rearTireMat = tireMat;
+            const frontTireMat = isWhiteCamo
+              ? new THREE.MeshStandardMaterial({ color: 0xb59461, roughness: 0.82, metalness: 0.05 })
+              : rearTireMat;
+            const presetSaddleMat = isWhiteCamo
+              ? new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.15 })
+              : saddleMat;
+            const presetTapeMat = isElement
+              ? new THREE.MeshStandardMaterial({ map: createPatternedTapeTexture(), roughness: 0.72, metalness: 0.1 })
+              : tapeMat;
+
+            const rearPos = [-0.52, 0.369, 0];
+            const frontPos = [0.54, 0.369, 0];
+            const bbPos = [-0.04, 0.34, 0];
+            const seatTop = [-0.18, 0.84, 0];
+            const headTop = [0.36, 0.83, 0];
+            const headBot = [0.40, 0.72, 0];
+
+            // Rear wheel centered at (0,0,0) inside spinGroup with tire deform group
+            const rearWheel = buildWheelGroup(0.084, rearTireMat, rimMat, true);
+            rearWheelSpinGroup = rearWheel.spinGroup;
+            rearTireDeformGroup = rearWheel.tireGroup;
+            rearWheelSpinGroup.position.set(rearPos[0], rearPos[1], 0);
+            root.add(rearWheelSpinGroup);
+
+            // Front steering group handles Y steering; stem + drop-bar use LOCAL coords relative to headTop
+            frontSteerGroup = new THREE.Group();
+            frontSteerGroup.position.set(headTop[0], headTop[1], 0);
+            root.add(frontSteerGroup);
+
+            const frontWheel = buildWheelGroup(isWhiteCamo ? 0.042 : 0.055, frontTireMat, rimMat, false);
+            frontWheelSpinGroup = frontWheel.spinGroup;
+            frontWheelSpinGroup.position.set(frontPos[0] - headTop[0], frontPos[1] - headTop[1], 0);
+
+            if (isElement) {
+              const yellowSticker = new THREE.Mesh(
+                new THREE.BoxGeometry(0.075, 0.022, 0.036),
+                new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+              );
+              yellowSticker.position.set(0, 0.285, 0);
+              const whiteSticker = new THREE.Mesh(
+                new THREE.BoxGeometry(0.085, 0.022, 0.036),
+                new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+              );
+              whiteSticker.position.set(0, -0.285, 0);
+              frontWheelSpinGroup.add(yellowSticker, whiteSticker);
+            }
+            frontSteerGroup.add(frontWheelSpinGroup);
+
+            addTubeBetween(root, bbPos, headBot, 0.028, 0.032, frontFrameMat);
+            addTubeBetween(root, seatTop, headTop, 0.022, 0.024, topTubeMat);
+            addTubeBetween(root, bbPos, seatTop, 0.025, 0.026, rearFrameMat);
+            addTubeBetween(root, headBot, headTop, 0.028, 0.028, frontFrameMat);
+
+            [-0.045, 0.045].forEach(function (zOff) {
+              addTubeBetween(root, [bbPos[0], bbPos[1], zOff * 0.6], [rearPos[0], rearPos[1], zOff], 0.012, 0.010, rearFrameMat);
+              addTubeBetween(root, [-0.16, 0.72, zOff * 0.4], [rearPos[0], rearPos[1], zOff], 0.010, 0.009, rearFrameMat);
+              addTubeBetween(frontSteerGroup, [0.04, -0.11, zOff * 0.5], [frontPos[0] - headTop[0], frontPos[1] - headTop[1], zOff], 0.014, 0.010, forkMat);
+            });
+
+            const decalText = isElement ? 'ELEMENT' : 'CONSTANTINE';
+            const decalColor = isWhiteCamo ? '#0f172a' : (isElement ? '#d4d4d8' : '#f8fafc');
+            const decalMat = new THREE.MeshBasicMaterial({
+              map: createDecalTexture(decalText, decalColor),
+              transparent: true,
+              depthWrite: false
+            });
+            const decalAng = Math.atan2(headBot[1] - bbPos[1], headBot[0] - bbPos[0]);
+            [0.031, -0.031].forEach(function (zSide) {
+              const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.08), decalMat);
+              decal.position.set((bbPos[0] + headBot[0]) * 0.5, (bbPos[1] + headBot[1]) * 0.5, zSide);
+              decal.rotation.z = decalAng;
+              if (zSide < 0) decal.rotation.y = Math.PI;
+              root.add(decal);
+            });
+
+            addTubeBetween(root, seatTop, [-0.22, 0.99, 0], 0.018, 0.016, rimMat);
+            const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.038, 0.12), presetSaddleMat);
+            saddle.position.set(-0.22, 1.01, 0);
+            root.add(saddle);
+            if (!isElement && !isWhiteCamo) {
+              const saddleStripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.012, 0.126), redMat);
+              saddleStripe.position.set(-0.25, 1.005, 0);
+              root.add(saddleStripe);
+            }
+
+            // Stem + drop-bar strictly in frontSteerGroup local space
+            const stemTipLocal = [0.11, 0.065, 0];
+            addTubeBetween(frontSteerGroup, [0, 0, 0], stemTipLocal, 0.018, 0.016, rearFrameMat);
+
+            const barCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.40, 10), presetTapeMat);
+            barCenter.rotation.x = Math.PI / 2;
+            barCenter.position.set(stemTipLocal[0], stemTipLocal[1], 0);
+            frontSteerGroup.add(barCenter);
+
+            [-0.20, 0.20].forEach(function (zSide) {
+              const drop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.015, 8, 16, Math.PI * 1.15), presetTapeMat);
+              drop.position.set(stemTipLocal[0] + 0.02, stemTipLocal[1] - 0.075, zSide);
+              drop.rotation.z = -Math.PI * 0.55;
+              frontSteerGroup.add(drop);
+            });
+
+            crankGroup = new THREE.Group();
+            crankGroup.position.set(bbPos[0], bbPos[1], 0);
+            const armR = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.17, 0.016), rearFrameMat);
+            armR.position.set(0, -0.075, 0.075);
+            const pedalR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.08), rearTireMat);
+            pedalR.position.set(0, -0.155, 0.125);
+            const armL = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.17, 0.016), rearFrameMat);
+            armL.position.set(0, 0.075, -0.075);
+            const pedalL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.08), rearTireMat);
+            pedalL.position.set(0, 0.155, -0.125);
+            crankGroup.add(armR, pedalR, armL, pedalL);
+            root.add(crankGroup);
+
+            return root;
+          }
+
+          function buildDetailedRider() {
+            const root = new THREE.Group();
+            const hoodieMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+            const helmetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.2 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x020617, metalness: 0.9, roughness: 0.1 });
+
+            const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.26), pantsMat);
+            pelvis.position.set(-0.22, 1.07, 0);
+            root.add(pelvis);
+
+            riderTorsoGroup = new THREE.Group();
+            riderTorsoGroup.position.set(-0.20, 1.12, 0);
+            root.add(riderTorsoGroup);
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.54, 0.34), hoodieMat);
+            torso.position.set(0.18, 0.24, 0);
+            torso.rotation.z = -0.68;
+            riderTorsoGroup.add(torso);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 14), skinMat);
+            head.position.set(0.45, 0.54, 0);
+            riderTorsoGroup.add(head);
+
+            const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), helmetMat);
+            helmet.position.set(0.45, 0.555, 0);
+            helmet.rotation.z = -0.18;
+            riderTorsoGroup.add(helmet);
+
+            const shades = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.042, 0.16), glassMat);
+            shades.position.set(0.55, 0.535, 0);
+            riderTorsoGroup.add(shades);
+
+            [-0.19, 0.19].forEach(function (zSide) {
+              addTubeBetween(riderTorsoGroup, [0.34, 0.36, zSide], [0.52, 0.10, zSide * 1.05], 0.048, 0.042, hoodieMat);
+              addTubeBetween(riderTorsoGroup, [0.52, 0.10, zSide * 1.05], [0.68, -0.22, zSide * 1.05], 0.040, 0.032, hoodieMat);
+            });
+
+            const makeLeg = function (zSide) {
+              const hip = new THREE.Group();
+              hip.position.set(-0.20, 1.06, zSide);
+              const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.39, 10), pantsMat);
+              thigh.position.set(0.10, -0.18, 0);
+              thigh.rotation.z = 0.48;
+              hip.add(thigh);
+
+              const knee = new THREE.Group();
+              knee.position.set(0.20, -0.35, 0);
+              const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.034, 0.37, 10), pantsMat);
+              calf.position.set(-0.04, -0.18, 0);
+              calf.rotation.z = -0.22;
+              const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.065, 0.085), shoeMat);
+              shoe.position.set(0.0, -0.36, 0);
+              knee.add(calf, shoe);
+              hip.add(knee);
+              root.add(hip);
+              return { hip: hip, knee: knee };
+            };
+
+            const legR = makeLeg(0.12);
+            const legL = makeLeg(-0.12);
+            riderRightLeg = legR.hip;
+            riderRightCalf = legR.knee;
+            riderLeftLeg = legL.hip;
+            riderLeftCalf = legL.knee;
+            return root;
+          }
+
+          function applyPreset(presetId) {
+            state.presetId = presetId || 'urbane_black';
+            selectPresetCard(state.presetId);
+            if (!bikeRiderRig) return;
+            if (bike3DGroup) bikeRiderRig.remove(bike3DGroup);
+            bike3DGroup = buildDetailedFixie(state.presetId);
+            bikeRiderRig.add(bike3DGroup);
+            if (bikePlane) bikePlane.visible = false;
+            const labels = {
+              urbane_black: '콘스탄틴 어반 (올블랙)',
+              element_camo: '엘리먼트 / 다크 카모',
+              urbane_white_camo: '콘스탄틴 어반 (화이트·그레이 카모)'
+            };
+            showToast((labels[state.presetId] || '픽시') + ' 장착 완료!', false);
+          }
+          sceneHooks.applyPreset = applyPreset;
+
+          function applyPhotoFile(file) {
+            if (!file || !bikePlane) return;
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = function () {
+              try {
+                const c = document.createElement('canvas');
+                c.width = 1024;
+                c.height = 640;
+                const g = c.getContext('2d');
+                const cropTop = img.height * 0.14;
+                const cropH = img.height * 0.70;
+                const scale = Math.min(c.width / img.width, c.height / cropH);
+                const dw = img.width * scale;
+                const dh = cropH * scale;
+                g.drawImage(img, 0, cropTop, img.width, cropH, (c.width - dw) * 0.5, (c.height - dh) * 0.5, dw, dh);
+                if (bikeTex) bikeTex.dispose();
+                bikeTex = new THREE.CanvasTexture(c);
+                bikeTex.encoding = THREE.sRGBEncoding;
+                bikePlane.material.map = bikeTex;
+                bikePlane.material.needsUpdate = true;
+                bikePlane.visible = true;
+                if (bike3DGroup) bike3DGroup.visible = false;
+                showToast('커스텀 사진 적용 완료!', false);
+              } finally {
+                URL.revokeObjectURL(url);
+              }
+            };
+            img.onerror = function () {
+              URL.revokeObjectURL(url);
+              showErrorBanner('사진을 불러오지 못했습니다.');
+            };
+            img.src = url;
+          }
+          sceneHooks.applyPhotoFile = applyPhotoFile;
+
+          renderer = new THREE.WebGLRenderer({
+            canvas: canvas,
+            antialias: true,
+            alpha: false,
+            powerPreference: 'high-performance'
+          });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+          renderer.outputEncoding = THREE.sRGBEncoding;
+
+          scene = new THREE.Scene();
+          scene.background = new THREE.Color(0x9dc8e8);
+          scene.fog = new THREE.FogExp2(0xc8deee, 0.0062);
+
+          scene.add(createSkyDome());
+
+          const sunDisc = new THREE.Mesh(
+            new THREE.SphereGeometry(14, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false })
+          );
+          sunDisc.position.set(110, 95, -140);
+          scene.add(sunDisc);
+
+          const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, fog: false });
+          for (let i = 0; i < 16; i++) {
+            const cg = new THREE.Group();
+            const puffs = 3 + (i % 3);
+            for (let p = 0; p < puffs; p++) {
+              const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(6 + (p % 2) * 3.5, 0), cloudMat);
+              puff.position.set((p - puffs * 0.5) * 6.5, (p % 2) * 2.2, (Math.random() - 0.5) * 4);
+              puff.scale.set(1.3, 0.68, 1.0);
+              cg.add(puff);
+            }
+            cg.position.set((Math.random() - 0.5) * 360, 46 + Math.random() * 28, (Math.random() - 0.5) * 360);
+            cg.userData = { speed: 1.6 + Math.random() * 2.2 };
+            scene.add(cg);
+            cloudGroups.push(cg);
+          }
+
+          camera = new THREE.PerspectiveCamera(56, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 420);
+          camera.position.set(0, 2.8, 7.6);
+          sceneHooks.resetCamera = function () {
+            camera.position.set(0, 2.8, 7.6);
+          };
+
+          scene.add(new THREE.HemisphereLight(0xeef6ff, 0x6b7280, 0.95));
+          const dirLight = new THREE.DirectionalLight(0xfff6dc, 1.25);
+          dirLight.position.set(32, 46, 22);
+          scene.add(dirLight);
+
+          const plaza = new THREE.Mesh(
+            new THREE.PlaneGeometry(600, 600),
+            new THREE.MeshLambertMaterial({ color: 0x6b7280 })
+          );
+          plaza.rotation.x = -Math.PI / 2;
+          scene.add(plaza);
+
+          const gridHelper = new THREE.GridHelper(600, 120, 0x9ca3af, 0x7c8594);
+          gridHelper.position.y = 0.015;
+          if (Array.isArray(gridHelper.material)) {
+            gridHelper.material.forEach(function (m) { m.transparent = true; m.opacity = 0.24; });
+          } else if (gridHelper.material) {
+            gridHelper.material.transparent = true;
+            gridHelper.material.opacity = 0.24;
+          }
+          scene.add(gridHelper);
+
+          bikeRiderRig = new THREE.Group();
+          scene.add(bikeRiderRig);
+
+          bike3DGroup = buildDetailedFixie(state.presetId);
+          bikeRiderRig.add(bike3DGroup);
+
+          bikePlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.5, 2.2),
+            new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.08, side: THREE.DoubleSide })
+          );
+          bikePlane.position.set(0, 1.08, 0);
+          bikePlane.visible = false;
+          bikeRiderRig.add(bikePlane);
+
+          riderGroup = buildDetailedRider();
+          bikeRiderRig.add(riderGroup);
+
+          shadowMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.1, 1.15),
+            new THREE.MeshBasicMaterial({ color: 0x090d16, transparent: true, opacity: 0.35, depthWrite: false })
+          );
+          shadowMesh.rotation.x = -Math.PI / 2;
+          shadowMesh.position.y = 0.04;
+          scene.add(shadowMesh);
+
+          const pGeo = new THREE.DodecahedronGeometry(0.16, 0);
+          for (let i = 0; i < 42; i++) {
+            const pMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0 });
+            const mesh = new THREE.Mesh(pGeo, pMat);
+            mesh.visible = false;
+            scene.add(mesh);
+            particles.push({ mesh: mesh, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5 });
+          }
+
+          const sGeo = new THREE.PlaneGeometry(0.32, 0.9);
+          for (let i = 0; i < 64; i++) {
+            const sMat = new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0, depthWrite: false });
+            const sMesh = new THREE.Mesh(sGeo, sMat);
+            sMesh.rotation.x = -Math.PI / 2;
+            sMesh.visible = false;
+            scene.add(sMesh);
+            skidRibbons.push({ mesh: sMesh, life: 0 });
+          }
+
+          canvas.addEventListener('webglcontextlost', function (ev) {
+            ev.preventDefault();
+            contextLost = true;
+            showErrorBanner('WebGL 컨텍스트 손실 — 복구 대기중');
+          });
+          canvas.addEventListener('webglcontextrestored', function () {
+            contextLost = false;
+            clearErrorBanner();
+          });
+
+          let draggingOrbit = false;
+          let lastX = 0;
+          let lastY = 0;
+          canvas.addEventListener('pointerdown', function (e) {
+            draggingOrbit = true;
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+          window.addEventListener('pointermove', function (e) {
+            if (!draggingOrbit) return;
+            state.orbitYaw = clampFinite(state.orbitYaw - (e.clientX - lastX) * 0.008, 0, -Math.PI, Math.PI);
+            state.orbitPitch = clampFinite(state.orbitPitch + (e.clientY - lastY) * 0.005, 0.34, 0.12, 0.85);
+            lastX = e.clientX;
+            lastY = e.clientY;
+          });
+          window.addEventListener('pointerup', function () { draggingOrbit = false; });
+          window.addEventListener('pointercancel', function () { draggingOrbit = false; });
+
+          window.addEventListener('resize', function () {
+            if (!renderer || !camera) return;
+            camera.aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight, false);
+          });
+
+          function spawnSmoke(x, z, count, isCrash) {
+            let spawned = 0;
+            for (let i = 0; i < particles.length && spawned < count; i++) {
+              const p = particles[i];
+              if (p.life <= 0) {
+                p.life = 0.45 + Math.random() * 0.3;
+                p.maxLife = p.life;
+                p.mesh.position.set(x + (Math.random() - 0.5) * 0.8, 0.18 + Math.random() * 0.25, z + (Math.random() - 0.5) * 0.8);
+                p.vx = (Math.random() - 0.5) * (isCrash ? 5 : 2.2);
+                p.vy = (isCrash ? 3.2 : 1.1) + Math.random() * 1.5;
+                p.vz = (Math.random() - 0.5) * (isCrash ? 5 : 2.2);
+                p.mesh.material.color.setHex(isCrash ? 0xf97316 : 0xe2e8f0);
+                p.mesh.material.opacity = 0.72;
+                p.mesh.scale.setScalar(isCrash ? 1.5 : 1.0);
+                p.mesh.visible = true;
+                spawned++;
+              }
+            }
+          }
+
+          let skidCursor = 0;
+          function stampSkidMark(x, z, heading) {
+            if (!skidRibbons.length) return;
+            const s = skidRibbons[skidCursor];
+            skidCursor = (skidCursor + 1) % skidRibbons.length;
+            s.life = 5.5;
+            s.mesh.position.set(x, 0.032, z);
+            s.mesh.rotation.set(-Math.PI / 2, 0, heading);
+            s.mesh.material.opacity = 0.55;
+            s.mesh.visible = true;
+          }
+
+          clearErrorBanner();
+
+          let lastNow = performance.now();
+          function animate(now) {
+            const dt = clampFinite((now - lastNow) / 1000, 0.016, 0.001, 0.05);
+            lastNow = now;
+
+            try {
+              if (!contextLost && renderer && scene && camera) {
+                if (state.hitStop > 0) {
+                  state.hitStop -= dt;
+                  renderer.render(scene, camera);
+                  requestAnimationFrame(animate);
+                  return;
+                }
+
+                const steerInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+
+                for (let i = 0; i < cloudGroups.length; i++) {
+                  const cg = cloudGroups[i];
+                  cg.position.x += cg.userData.speed * dt;
+                  if (cg.position.x > 210) cg.position.x = -210;
+                }
+
+                if (state.crashed) {
+                  state.crashElapsed += dt;
+                  state.crashTimer -= dt;
+                  const t = state.crashElapsed;
+
+                  state.speed *= Math.pow(0.28, dt);
+                  const sideSlide = Math.exp(-t * 1.9) * 3.4 * state.crashDir;
+                  state.x += (Math.cos(state.heading) * sideSlide - Math.sin(state.heading) * state.speed) * dt;
+                  state.z += (-Math.sin(state.heading) * sideSlide - Math.cos(state.heading) * state.speed) * dt;
+
+                  let bounceY = 0;
+                  if (t < 0.24) bounceY = Math.sin((t / 0.24) * Math.PI) * 0.52;
+                  else if (t < 0.44) {
+                    bounceY = Math.sin(((t - 0.24) / 0.20) * Math.PI) * 0.28;
+                    if (Math.abs(t - 0.24) < dt * 1.2) state.shake = Math.max(state.shake, 0.75);
+                  } else if (t < 0.58) {
+                    bounceY = Math.sin(((t - 0.44) / 0.14) * Math.PI) * 0.13;
+                    if (Math.abs(t - 0.44) < dt * 1.2) state.shake = Math.max(state.shake, 0.5);
+                  }
+                  state.hopY = bounceY;
+
+                  const targetRoll = state.crashDir * (1.48 + Math.sin(t * 22) * 0.18 * Math.exp(-t * 2.1));
+                  state.crashRoll += (targetRoll - state.crashRoll) * Math.min(1, dt * 10);
+                  state.wheeliePitch *= Math.pow(0.2, dt);
+
+                  if (Math.random() < 0.4) spawnSmoke(state.x, state.z, 2, true);
+                  if (state.crashTimer <= 0) recoverFromCrash();
+                } else {
+                  const wantsFishtail = !state.punctured && input.fishtail && state.hopY <= 0.05 && Math.abs(state.speed) > 2.0;
+                  const wantsSkid = !state.punctured && !wantsFishtail && input.skid && state.hopY <= 0.05 && Math.abs(state.speed) > 0.6;
+                  const wantsWheelie = input.wheelie && state.hopY <= 0.05 && !wantsSkid && !wantsFishtail;
+
+                  if (wantsFishtail) {
+                    state.speed *= Math.pow(0.70, dt);
+                    state.fishtailAmount += (1 - state.fishtailAmount) * Math.min(1, dt * 12);
+                    state.skidAmount += (1 - state.skidAmount) * Math.min(1, dt * 12);
+                    state.fishtailPhase += dt * 13.5;
+                    const tailWave = Math.sin(state.fishtailPhase);
+                    const rearOffset = tailWave * 0.56 * state.fishtailAmount;
+                    const rx = state.x + Math.cos(state.heading) * rearOffset;
+                    const rz = state.z - Math.sin(state.heading) * rearOffset;
+                    state.shake = Math.max(state.shake, 0.28);
+                    state.trickLabel = '피쉬테일';
+                    audioEngine.setSkidActive(true, 1.0);
+                    stampSkidMark(rx, rz, state.heading + tailWave * 0.42);
+                    spawnSmoke(rx, rz, 2, false);
+                  } else if (wantsSkid) {
+                    state.speed *= Math.pow(0.70, dt);
+                    state.fishtailAmount *= Math.pow(0.08, dt);
+                    state.skidAmount += (1 - state.skidAmount) * Math.min(1, dt * 12);
+                    state.shake = Math.max(state.shake, 0.22);
+                    state.trickLabel = '스키딩';
+                    audioEngine.setSkidActive(true, state.skidAmount);
+                    stampSkidMark(state.x, state.z, state.heading);
+                    spawnSmoke(state.x, state.z, 2, false);
+                  } else {
+                    state.skidAmount *= Math.pow(0.12, dt);
+                    state.fishtailAmount *= Math.pow(0.08, dt);
+                    audioEngine.setSkidActive(false, 0);
+                    const maxFwd = state.punctured ? 5.2 : 18.5;
+                    const fwdAccel = state.punctured ? 4.8 : 10.5;
+                    if (input.fwd && !input.back) {
+                      state.speed = Math.min(maxFwd, state.speed + fwdAccel * dt);
+                    } else if (input.back && !input.fwd) {
+                      state.speed = Math.max(-5.5, state.speed - 8.5 * dt);
+                    } else {
+                      state.speed *= Math.pow(0.32, dt);
+                      if (Math.abs(state.speed) < 0.04) state.speed = 0;
+                    }
+                  }
+
+                  audioEngine.playHubTick(Math.abs(state.speed));
+
+                  const revSign = state.speed < -0.05 ? -1 : 1;
+                  const turnRate = (1.6 + Math.min(1.6, Math.abs(state.speed) * 0.14)) * revSign;
+                  let wobbleSteer = 0;
+                  if (state.punctured && Math.abs(state.speed) > 0.2) {
+                    state.puncturePhase += dt * (4 + Math.abs(state.speed) * 3.8);
+                    wobbleSteer = Math.sin(state.puncturePhase) * 0.45;
+                  }
+                  state.heading += (steerInput + wobbleSteer) * turnRate * dt;
+                  if (!wantsSkid && !wantsFishtail) {
+                    const dWheel = (state.speed * dt) / WHEEL_RADIUS_M;
+                    state.wheelAngle = (state.wheelAngle + dWheel) % (Math.PI * 2);
+                    state.crankAngle = (state.crankAngle + dWheel / GEAR_RATIO) % (Math.PI * 2);
+                  }
+
+                  state.x -= Math.sin(state.heading) * state.speed * dt;
+                  state.z -= Math.cos(state.heading) * state.speed * dt;
+
+                  state.hopY += state.hopVy * dt;
+                  state.hopVy -= 21.5 * dt;
+                  if (state.hopY <= 0) {
+                    state.hopY = 0;
+                    state.hopVy = 0;
+                  }
+
+                  const targetPitch = wantsWheelie ? 0.38 : 0;
+                  state.wheeliePitch += (targetPitch - state.wheeliePitch) * Math.min(1, dt * 9);
+
+                  if (state.hopY > 0.05) {
+                    state.trickLabel = '바니홉 x' + Math.max(1, state.combo);
+                  } else if (!wantsSkid && !wantsFishtail && !wantsWheelie) {
+                    state.trickLabel = state.speed < -0.15 ? '백페달 후진' : '자유주행';
+                  }
+                }
+
+                state.x = clampFinite(state.x, 0, -280, 280);
+                state.z = clampFinite(state.z, 0, -280, 280);
+                state.speed = clampFinite(state.speed, 0, -6.5, 20);
+
+                for (let i = 0; i < particles.length; i++) {
+                  const p = particles[i];
+                  if (p.life > 0) {
+                    p.life -= dt;
+                    p.mesh.position.x += p.vx * dt;
+                    p.mesh.position.y += p.vy * dt;
+                    p.mesh.position.z += p.vz * dt;
+                    p.vy -= 4.2 * dt;
+                    p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.72);
+                    p.mesh.scale.multiplyScalar(1 + dt * 1.4);
+                    if (p.life <= 0) p.mesh.visible = false;
+                  }
+                }
+                for (let i = 0; i < skidRibbons.length; i++) {
+                  const s = skidRibbons[i];
+                  if (s.life > 0) {
+                    s.life -= dt;
+                    s.mesh.material.opacity = Math.max(0, (s.life / 5.5) * 0.55);
+                    if (s.life <= 0) s.mesh.visible = false;
+                  }
+                }
+
+                const tailWave = Math.sin(state.fishtailPhase) * state.fishtailAmount;
+                const fishtailYaw = tailWave * 0.58;
+                const fishtailLean = -tailWave * 0.22;
+                const jitterX = (state.skidAmount * (1 - state.fishtailAmount)) * Math.sin(now * 0.055) * 0.14;
+                const punctureSink = (state.punctured && !state.crashed) ? 0.045 : 0;
+                const punctureBumpY = (state.punctured && !state.crashed && Math.abs(state.speed) > 0.15)
+                  ? Math.abs(Math.sin(state.puncturePhase * 1.4)) * 0.04
+                  : 0;
+                bikeRiderRig.position.set(state.x + jitterX, state.hopY - punctureSink + punctureBumpY, state.z);
+                bikeRiderRig.rotation.set(
+                  state.crashRoll + fishtailLean,
+                  state.heading + Math.PI * 0.5 + (state.skidAmount * 0.26 * (1 - state.fishtailAmount)) + fishtailYaw,
+                  state.wheeliePitch + (state.crashed ? state.crashDir * 0.22 : 0)
+                );
+
+                if (frontSteerGroup) {
+                  const targetSteer = clampFinite(steerInput * 0.42 + (state.punctured ? Math.sin(state.puncturePhase) * 0.16 : 0), 0, -0.65, 0.65);
+                  frontSteerGroup.rotation.y += (targetSteer - frontSteerGroup.rotation.y) * Math.min(1, dt * 14);
+                }
+                if (frontWheelSpinGroup) frontWheelSpinGroup.rotation.z = -state.wheelAngle;
+                if (rearWheelSpinGroup) {
+                  rearWheelSpinGroup.rotation.z = -state.wheelAngle;
+                  rearWheelSpinGroup.scale.set(1, 1, 1);
+                }
+                if (rearTireDeformGroup) {
+                  if (state.punctured) rearTireDeformGroup.scale.set(1.03, 0.86, 1.12);
+                  else rearTireDeformGroup.scale.set(1, 1, 1);
+                }
+                if (crankGroup) crankGroup.rotation.z = -state.crankAngle;
+
+                const slideBlend = Math.min(1, Math.max(state.skidAmount, state.fishtailAmount));
+                if (riderGroup) {
+                  if (state.crashed) {
+                    riderGroup.position.set(-0.22, -0.08, state.crashDir * 0.34);
+                    riderGroup.rotation.set(state.crashDir * 0.35, state.crashDir * 0.28, -0.35);
+                  } else {
+                    riderGroup.position.set(slideBlend * 0.12, slideBlend * 0.10, 0);
+                    riderGroup.rotation.set(0, 0, 0);
+                  }
+                }
+                if (riderTorsoGroup) {
+                  riderTorsoGroup.position.set(-0.20 + slideBlend * 0.08, 1.12 + slideBlend * 0.04, 0);
+                  riderTorsoGroup.rotation.z = state.wheeliePitch * 0.45 - slideBlend * 0.46 - (state.hopY > 0.05 ? 0.22 : 0);
+                  riderTorsoGroup.rotation.x = steerInput * 0.12 - tailWave * 0.18 - state.crashRoll * 0.35;
+                }
+                if (riderRightLeg && riderLeftLeg && riderRightCalf && riderLeftCalf) {
+                  const cr = state.crankAngle;
+                  riderRightLeg.rotation.z = Math.sin(cr) * 0.42;
+                  riderRightCalf.rotation.z = -Math.max(0.05, Math.cos(cr) * 0.38 + 0.25);
+                  riderLeftLeg.rotation.z = Math.sin(cr + Math.PI) * 0.42;
+                  riderLeftCalf.rotation.z = -Math.max(0.05, Math.cos(cr + Math.PI) * 0.38 + 0.25);
+                }
+
+                const shScale = Math.max(0.45, 1 - state.hopY * 0.22);
+                shadowMesh.position.set(state.x, 0.04, state.z);
+                shadowMesh.rotation.y = state.heading + Math.PI * 0.5;
+                shadowMesh.scale.set(shScale, shScale, 1);
+
+                const speedAbs = Math.abs(state.speed);
+                camera.fov += ((56 + Math.min(14, speedAbs * 0.72)) - camera.fov) * Math.min(1, dt * 8);
+                camera.updateProjectionMatrix();
+
+                state.shake = Math.max(0, state.shake - dt * 2.2);
+                const shakeX = (Math.random() - 0.5) * state.shake * 0.35;
+                const shakeY = (Math.random() - 0.5) * state.shake * 0.28;
+
+                const camYaw = state.heading + state.orbitYaw;
+                const camDist = 7.6;
+                const desiredCamX = state.x + Math.sin(camYaw) * camDist + shakeX;
+                const desiredCamZ = state.z + Math.cos(camYaw) * camDist;
+                const desiredCamY = Math.max(0.8, Math.sin(state.orbitPitch) * camDist) + state.hopY * 0.35 + shakeY;
+
+                camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 6.5);
+                camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 6.5);
+                camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 6.5);
+                camera.lookAt(state.x, 1.3 + state.hopY * 0.35, state.z);
+
+                if (speedValEl) speedValEl.textContent = (speedAbs * 3.6).toFixed(1);
+                if (stateTagEl) {
+                  stateTagEl.textContent = state.trickLabel;
+                  stateTagEl.classList.toggle('crash', state.crashed);
+                }
+
+                renderer.render(scene, camera);
+              }
+            } catch (err) {
+              showErrorBanner(err && err.message ? err.message : '렌더 오류');
+            }
+
+            requestAnimationFrame(animate);
+          }
+
+          requestAnimationFrame(animate);
+        })
+        .catch(function (err) {
+          showErrorBanner(err && err.message ? err.message : '3D 초기화 실패');
+          showToast('3D 로드 실패 — 메뉴/버튼은 동작합니다', true);
+        });
+    })();
+  </script>
+</body>
+</html>
+```
